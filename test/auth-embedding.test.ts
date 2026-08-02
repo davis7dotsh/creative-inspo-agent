@@ -19,6 +19,14 @@ const authLayer = AuthStore.layerFrom({
   logout: Effect.succeed({ authenticated: false }),
   status: Effect.succeed({ authenticated: true }),
   apiKey: Effect.succeed(Redacted.make("test-secret", { label: "OPENAI_API_KEY" })),
+  loginYouTube: () => Effect.succeed({ authenticated: true }),
+  logoutYouTube: Effect.succeed({ authenticated: false }),
+  youtubeStatus: Effect.succeed({ authenticated: true }),
+  youtubeApiKey: Effect.succeed(Redacted.make("youtube-test-secret", { label: "YOUTUBE_API_KEY" })),
+  credentialStatus: Effect.succeed({
+    openai: { authenticated: true },
+    youtube: { authenticated: true },
+  }),
 })
 
 const embeddingLayerWith = (
@@ -103,6 +111,50 @@ describe("AuthStore", () => {
 
     expect(result.error._tag).toBe("AuthenticationError")
     expect(result.error.message).not.toContain("   ")
+    expect(result.exists).toBe(false)
+  })
+
+  it("stores both provider keys without exposing them and logs either provider out independently", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "creative-agent-auth-test-" })
+        const pathsLayer = AppPaths.layerFor(root).pipe(Layer.provide(NodeServices.layer))
+        const dependencies = Layer.merge(NodeServices.layer, pathsLayer)
+        const storeLayer = AuthStore.layer.pipe(Layer.provide(dependencies))
+
+        return yield* Effect.gen(function* () {
+          const auth = yield* AuthStore
+          yield* auth.login(Redacted.make("openai-secret", { label: "OPENAI_API_KEY" }))
+          yield* auth.loginYouTube(Redacted.make("youtube-secret", { label: "YOUTUBE_API_KEY" }))
+          const configured = yield* auth.credentialStatus
+          const youtubeKey = yield* auth.youtubeApiKey
+          yield* auth.logout
+          const afterOpenAILogout = yield* auth.credentialStatus
+          const contents = yield* fs.readFileString(`${root}/auth.json`)
+          yield* auth.logoutYouTube
+          return {
+            configured,
+            youtubeKey: String(youtubeKey),
+            afterOpenAILogout,
+            contents,
+            exists: yield* fs.exists(`${root}/auth.json`),
+          }
+        }).pipe(Effect.provide(storeLayer))
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    )
+
+    expect(result.configured).toEqual({
+      openai: { authenticated: true },
+      youtube: { authenticated: true },
+    })
+    expect(result.youtubeKey).toBe("<redacted:YOUTUBE_API_KEY>")
+    expect(result.afterOpenAILogout).toEqual({
+      openai: { authenticated: false },
+      youtube: { authenticated: true },
+    })
+    expect(result.contents).toContain("youtube-secret")
+    expect(result.contents).not.toContain("openai-secret")
     expect(result.exists).toBe(false)
   })
 })

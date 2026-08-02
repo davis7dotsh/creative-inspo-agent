@@ -8,7 +8,10 @@
       "!!.pnpm-store",
       "!!coverage",
       "!!.codex-tmp-*",
-      "!!templates/inspo-page"
+      "!!templates/inspo-page",
+      "!!mcp/server.mjs",
+      "!!mcp/setup.mjs",
+      "!!mcp/native"
     ]
   },
   "formatter": {

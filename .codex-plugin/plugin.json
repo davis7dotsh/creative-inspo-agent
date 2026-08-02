@@ -1,0 +1,26 @@
+{
+  "name": "creative-inspo-agent",
+  "version": "0.1.0",
+  "description": "Local-first YouTube title and thumbnail inspiration workflows for Codex",
+  "author": {
+    "name": "Davis"
+  },
+  "repository": "https://github.com/davis7dotsh/creative-inspo-agent",
+  "license": "MIT",
+  "keywords": ["youtube", "titles", "thumbnails", "creative-inspiration"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Creative Agent",
+    "shortDescription": "Research and develop YouTube creative directions.",
+    "longDescription": "Search a local YouTube inspiration library, curate references together, develop paired title-and-thumbnail directions, generate assets, and optionally create visual boards.",
+    "developerName": "Davis",
+    "category": "Creativity",
+    "capabilities": ["Search", "Create"],
+    "defaultPrompt": [
+      "Find title and thumbnail inspiration for my video idea.",
+      "Develop creative directions from these references.",
+      "Import these YouTube references into my library."
+    ]
+  }
+}

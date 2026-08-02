@@ -2,27 +2,27 @@
 
 ## Product
 
-Creative Agent is a personal, local-first agent toolkit for collecting and searching YouTube inspiration. It combines a composable TypeScript CLI with repository-local Codex skills so an agent can import public YouTube videos, enrich their thumbnails for retrieval, search the resulting library conversationally, and help develop titles and thumbnail directions.
+Creative Agent is a personal, local-first Codex plugin for collecting and searching YouTube inspiration. It combines five skills with a bundled MCP server so an agent can import public YouTube videos, enrich their thumbnails for retrieval, search the resulting library conversationally, and help develop titles and thumbnail directions.
 
 The first version is for one user and focuses only on YouTube videos. Simplicity is the primary design constraint.
 
 ## Core workflow
 
-1. Invoke `import-youtube-inspo` with pasted video, channel, or playlist URLs.
-2. The skill uses the separately installed `oytc` CLI to resolve public YouTube data.
-3. The skill downloads the best available thumbnail, uses GPT-5.6 Luna sub-agents to produce factual thumbnail descriptions, and asks `creative-agent` to embed the searchable text.
-4. Once every item is prepared, the skill submits one JSON batch to `creative-agent` for an atomic database upsert.
-5. In another Codex task, invoke `find-youtube-inspo` with a creative brief, reference image, reference video, title idea, thumbnail direction, or any combination.
-6. The skill uses flexible CLI search primitives, agent judgment, and selective visual review to return concise, diverse recommendations and help iterate on titles and thumbnails.
-7. Invoke `generate-inspo` to distill the strongest references into original title-and-thumbnail directions and generate iterative thumbnail assets.
-8. Invoke `create-inspo-page` with the working selection to create and iterate on an independent React/Vite inspiration wall, or append generated concepts to an existing board.
-9. Preview the board locally or publish it through Sites when requested.
+1. Invoke `creative-inspo` with a creative brief, reference image, reference video, title idea, thumbnail direction, or any combination.
+2. The skill searches the existing local library through the bundled MCP server and returns a concise visual shortlist.
+3. If local references are weak, the skill explains the gap and offers a targeted public YouTube search. Selected videos, channels, or playlists can be prepared through the native YouTube integration.
+4. `import-youtube-inspo` uses staged local thumbnails and a vision-capable model to create factual thumbnail descriptions, then submits the completed batch for embedding and one atomic upsert.
+5. The user curates the shortlist before generation begins.
+6. `generate-inspo` develops materially different paired title-and-thumbnail directions, then pauses for the user to select or combine a direction.
+7. The skill generates and iterates on assets non-destructively after direction selection.
+8. `create-inspo-page` creates, previews, or publishes an independent React/Vite inspiration wall only when requested.
 
 ## V1 scope
 
 ### Included
 
-- A `creative-agent` TypeScript CLI.
+- A self-contained Codex plugin with `.codex-plugin/plugin.json` and a bundled stdio MCP server.
+- A `creative-agent` TypeScript CLI for repository development.
 - A searchable local YouTube video library.
 - Imports from video URLs, channel URLs, and playlist URLs.
 - Global deduplication by YouTube video ID.
@@ -30,9 +30,9 @@ The first version is for one user and focuses only on YouTube videos. Simplicity
 - Atomic batch persistence after all enrichment succeeds.
 - Title, thumbnail-description, keyword, and filtered search primitives.
 - Listing, showing, deleting, and reindexing videos.
-- OpenAI API-key login, logout, and status commands.
+- Interactive no-echo setup and safe status for OpenAI and YouTube API keys.
 - JSON-first command input and output with optional human-readable tables.
-- Repository-local `import-youtube-inspo`, `find-youtube-inspo`, `generate-inspo`, and `create-inspo-page` skills under `.codex/skills/`.
+- Plugin-local `creative-inspo`, `import-youtube-inspo`, `find-youtube-inspo`, `generate-inspo`, and `create-inspo-page` skills under `skills/`.
 - A canonical, self-contained React/Vite inspiration-page template.
 - Independent local boards with optional Sites publishing.
 
@@ -44,6 +44,7 @@ The first version is for one user and focuses only on YouTube videos. Simplicity
 - Recurring statistics refresh.
 - Persistent search-session selections.
 - Named board templates.
+- OAuth and private YouTube channel or Analytics access.
 
 ## YouTube video data
 
@@ -69,7 +70,7 @@ Transcripts, descriptions, YouTube tags, comments, private analytics, like count
 
 ## Search behavior
 
-Search is hybrid and agent-directed. The CLI exposes primitives rather than a hard-coded creative workflow. The skill decides which signals matter for each prompt and may combine:
+Search is hybrid and agent-directed. The runtime exposes primitives rather than a hard-coded creative workflow. The skill decides which signals matter for each prompt and may combine:
 
 - Semantic title similarity.
 - Semantic thumbnail-description similarity.
@@ -96,7 +97,7 @@ All user state is created automatically beneath `~/.creative-inspo-agent/`:
   boards/
 ```
 
-- `auth.json` stores the OpenAI API key with file mode `0600` and must never be printed or logged.
+- `auth.json` stores the OpenAI and YouTube API keys with file mode `0600` and must never be printed or logged.
 - SQLite stores structured video metadata and local vectors.
 - A local SQLite vector extension provides similarity search.
 - Only the best thumbnail is downloaded; all source thumbnail URLs remain in SQLite.
@@ -105,20 +106,32 @@ All user state is created automatically beneath `~/.creative-inspo-agent/`:
 
 The future hosted architecture will keep the same high-level capability contracts while implementing metadata in D1, blobs in R2, and vectors in Vectorize.
 
-## CLI design
+## Runtime design
 
-The executable is named `creative-agent`. It is one Node 24 package managed with pnpm and built around Effect v4 primitives.
+The plugin bundles a Node 24 stdio MCP server named `creative-inspo-agent`. The repository also retains the `creative-agent` CLI for development and lower-level validation. Both are built around the same Effect v4 services.
 
 Use Effect services and Layers to separate capability contracts from local and future hosted implementations. Use Effect for CLI parsing, configuration, filesystem access, SQL, HTTP, child processes, resource scopes, typed errors, and test Layers. Avoid an ORM; use Effect SQL and explicit migrations.
 
-The CLI provides small, composable capabilities. The Codex skills own orchestration, progress narration, recovery, and creative judgment.
+The runtime provides small, composable capabilities. The Codex skills own orchestration, progress narration, recovery, and creative judgment.
 
 Initial capability groups:
 
-- `auth`: login, logout, and status for the OpenAI API key.
+- `auth`: interactive setup, removal, and safe status for the OpenAI and YouTube API keys.
 - `config` or `status`: initialize and inspect local state safely.
 - `embed`: create OpenAI text embeddings for prepared inputs.
 - `videos`: atomically upsert a prepared JSON batch, search with flexible signals and filters, list, show, delete, and reindex.
+
+The plugin-facing MCP surface is:
+
+- `get_library_status`
+- `search_library`
+- `list_library_videos`
+- `get_library_videos`
+- `search_youtube`
+- `prepare_youtube_import`
+- `commit_youtube_import`
+
+`prepare_youtube_import` accepts video, channel, and playlist sources, expands them through the native YouTube Data API integration, excludes Shorts, and stages eligible metadata and thumbnails. `commit_youtube_import` accepts the complete set of factual thumbnail descriptions, embeds the title and thumbnail text, and performs one atomic upsert.
 
 Canonical agent I/O is JSON. Batch ingestion accepts JSON through stdin. Human-readable tables are optional presentation modes, not the data contract.
 
@@ -136,13 +149,19 @@ Skills should remain concise and high-freedom. They describe available capabilit
 ### `import-youtube-inspo`
 
 - Accept video, channel, and playlist URLs from the conversation.
-- Use `oytc` directly for public YouTube data rather than wrapping its fetching behavior in `creative-agent`.
-- Detect a missing `oytc` executable, explain the dependency, and ask permission before installing it.
-- Help the user configure `oytc` with an API key or OAuth when required; public v1 data should prefer the simpler API-key path.
+- Use the plugin's native YouTube MCP tools for public data; do not require `oytc` or a globally linked CLI.
+- Help the user run the packaged interactive setup script when an OpenAI or YouTube API key is missing. Never accept secrets through chat or tool inputs.
 - Use available sub-agents with GPT-5.6 Luna to describe thumbnails, with a sequential fallback when parallel agents are unavailable.
 - Keep the user informed about meaningful phases without exposing secrets or dumping noisy logs.
 - Commit only after every video has been fetched, downloaded, described, and embedded.
 - Finish with a concise import report.
+
+### `creative-inspo`
+
+- Start from the user's brief and use the local library before suggesting an import.
+- Move through explicit curation and direction-selection checkpoints.
+- Route into the four focused skills while keeping task state, prior rounds, and user feedback intact.
+- Treat board creation and publishing as optional exits.
 
 ### `find-youtube-inspo`
 
@@ -157,9 +176,9 @@ Skills should remain concise and high-freedom. They describe available capabilit
 
 - Start from a meaningful working selection, invoking `find-youtube-inspo` first when discovery is incomplete.
 - Distill roughly three closest title and thumbnail references into transferable creative traits.
-- Develop distinct title-and-thumbnail directions and use image generation for a couple of visual alternatives by default.
+- Develop distinct title-and-thumbnail directions and pause for selection before using image generation.
 - Iterate non-destructively from user feedback while preserving prior rounds.
-- Append generated concepts to an active inspiration-page project when one exists and validate the updated project.
+- Append generated concepts to an active inspiration-page project only when the user wants that board updated, then validate it.
 
 ### `create-inspo-page`
 
@@ -176,7 +195,7 @@ Board creation is deliberately loose:
 - Each board is an independent TypeScript React Vite project under `~/.creative-inspo-agent/boards/<name>/`.
 - Boards do not share a renderer, package, schema, or runtime dependency.
 - There is no `board.json` requirement.
-- The repository-local `create-inspo-page` skill starts from guidelines and a strong example template, then lets the agent create, edit, preview, and optionally publish the actual Vite project.
+- The plugin-local `create-inspo-page` skill starts from plugin-relative guidelines and a strong example template, then lets the agent create, edit, preview, and optionally publish the actual Vite project.
 - The default visual direction is a polished, responsive wall of thumbnails with titles, channel information, and restrained statistics—minimal chrome, no walls of text, unnecessary subheadings, or all-caps decoration.
 - Clicking a video opens YouTube in a new tab.
 - Browser automation may be used for preview and visual validation; browser login is deferred.
@@ -199,14 +218,14 @@ Required validation commands should cover formatting, type and Effect semantic c
 
 V1 is complete when:
 
-1. A fresh machine can install the project and run `creative-agent`.
-2. The CLI automatically creates safe local state beneath `~/.creative-inspo-agent/`.
-3. OpenAI login, logout, and status behave safely without revealing the key.
-4. A prepared multi-video JSON batch containing only videos of at least 180 seconds can be embedded and atomically imported into SQLite; shorter videos are rejected by the CLI backstop.
+1. Codex can load the packaged plugin and start its bundled MCP server without repository `node_modules`.
+2. The runtime automatically creates safe local state beneath `~/.creative-inspo-agent/`.
+3. OpenAI and YouTube API-key setup and status behave safely without revealing either key.
+4. A prepared multi-video batch containing only videos of at least 180 seconds can be embedded and atomically imported into SQLite; shorter videos are rejected by the runtime backstop.
 5. Repeat imports update records without duplication.
 6. Videos can be searched through title semantics, thumbnail-description semantics, keywords, and supported filters.
 7. Videos can be listed, inspected, deleted, and reindexed.
 8. JSON output is stable and human-readable output is useful.
-9. All four repository-local skills validate and accurately orchestrate their intended workflows.
+9. All five plugin-local skills validate and accurately orchestrate their intended workflows.
 10. The canonical inspiration-page template validates and builds without a persisted Sites binding.
-11. Format, check, lint, and test commands pass.
+11. The plugin manifest, MCP contracts, clean-package runtime, format, check, lint, and test commands pass.
