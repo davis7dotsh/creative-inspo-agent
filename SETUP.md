@@ -49,6 +49,15 @@ The script shows non-secret status, then prompts separately for:
 1. An OpenAI API key used for text embeddings.
 2. A YouTube Data API key used for public YouTube reads.
 
+It prints direct links for creating the keys:
+
+- OpenAI API keys: <https://platform.openai.com/api-keys>. API usage is billed separately from a
+  ChatGPT subscription.
+- Enable YouTube Data API v3:
+  <https://console.cloud.google.com/apis/library/youtube.googleapis.com>.
+- Create and restrict the Google Cloud API key:
+  <https://console.cloud.google.com/apis/credentials>.
+
 When a key is already configured, submitting an empty prompt preserves it. The script stores the
 keys together in `auth.json` with owner-only permissions and prints only boolean completion status.
 

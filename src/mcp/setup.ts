@@ -13,6 +13,10 @@ const localStateLayer = Layer.merge(NodeServices.layer, pathsLayer)
 const authLayer = AuthStore.layer.pipe(Layer.provide(localStateLayer))
 const setupLayer = Layer.merge(localStateLayer, authLayer)
 
+const openAIKeysUrl = "https://platform.openai.com/api-keys"
+const youtubeApiUrl = "https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+const googleCloudCredentialsUrl = "https://console.cloud.google.com/apis/credentials"
+
 const requireNewOrExisting = (
   provider: "OpenAI" | "YouTube",
   entered: Redacted.Redacted<string>,
@@ -32,6 +36,12 @@ export const setupCredentials = Effect.gen(function* () {
   )
   yield* Console.log(
     `YouTube API key: ${before.youtube.authenticated ? "configured" : "not configured"}`,
+  )
+  yield* Console.log(`Create an OpenAI API key: ${openAIKeysUrl}`)
+  yield* Console.log("OpenAI API usage is billed separately from a ChatGPT subscription.")
+  yield* Console.log(`Enable YouTube Data API v3: ${youtubeApiUrl}`)
+  yield* Console.log(
+    `Then create and restrict a Google Cloud API key: ${googleCloudCredentialsUrl}`,
   )
 
   const openai = yield* Prompt.run(
