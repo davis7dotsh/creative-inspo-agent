@@ -129,6 +129,9 @@ const unusedLibraryMethods: Omit<VideoLibraryShape, "upsertPreparedBatch"> = {
   delete: () => Effect.void,
   deleteMany: () => Effect.void,
   replaceEmbeddings: () => Effect.void,
+  upsertPreparedChannels: () => Effect.succeed({ total: 0, inserted: 0, updated: 0 }),
+  listChannels: Effect.succeed([]),
+  showChannel: (id) => Effect.fail(new NotFoundError({ resource: "channel", id })),
 }
 
 const makeImportTestLayer = (

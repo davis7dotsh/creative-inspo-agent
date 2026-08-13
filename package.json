@@ -18,6 +18,7 @@
     "mcp"
   ],
   "scripts": {
+    "assets:dev": "pnpm --filter @creative-agent/assets-explorer dev",
     "build": "pnpm run build:types && pnpm run build:mcp",
     "build:mcp": "node mcp/build.mjs",
     "build:types": "tsc -p tsconfig.build.json",
@@ -31,7 +32,8 @@
     "lint": "biome lint .",
     "precheck:effect": "node scripts/ensure-effect-tsgo-executable.mjs",
     "test": "vitest run",
-    "validate": "pnpm run format:check && pnpm run check && pnpm run lint && pnpm run test && pnpm run build && pnpm run validate:skills",
+    "validate": "pnpm run format:check && pnpm run check && pnpm run lint && pnpm run test && pnpm run build && pnpm run validate:skills && pnpm run validate:assets-explorer",
+    "validate:assets-explorer": "pnpm --filter @creative-agent/assets-explorer validate",
     "validate:skills": "node scripts/validate-skills.mjs"
   },
   "packageManager": "pnpm@11.10.0",
