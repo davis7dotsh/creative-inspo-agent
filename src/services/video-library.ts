@@ -187,8 +187,9 @@ interface PreparedChannelForStorage {
   readonly avatarBytes: Uint8Array
 }
 
-interface VideoLibraryLayerOptions {
+export interface VideoLibraryLayerOptions {
   readonly databaseFilename?: string
+  readonly sqliteVecPath?: string
 }
 
 const validationFailure = (message: string) =>
@@ -417,10 +418,12 @@ const makeVideoLibrary = (options: VideoLibraryLayerOptions) =>
         Effect.fail(storageFailure("open video library database", Cause.squash(cause))),
       ),
     )
-    const extensionPath = yield* Effect.try({
-      try: getLoadablePath,
-      catch: (cause) => storageFailure("locate sqlite-vec extension", cause),
-    })
+    const extensionPath =
+      options.sqliteVecPath ??
+      (yield* Effect.try({
+        try: getLoadablePath,
+        catch: (cause) => storageFailure("locate sqlite-vec extension", cause),
+      }))
 
     yield* sql
       .loadExtension(extensionPath)

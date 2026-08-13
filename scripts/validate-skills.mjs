@@ -4,11 +4,17 @@ import { fileURLToPath } from "node:url"
 import { parseDocument } from "yaml"
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)))
-const skills = ["import-youtube-inspo", "find-youtube-inspo", "generate-inspo", "create-inspo-page"]
+const skills = [
+  "creative-inspo",
+  "import-youtube-inspo",
+  "find-youtube-inspo",
+  "generate-inspo",
+  "create-inspo-page",
+]
 const allowedProperties = new Set(["name", "description", "license", "allowed-tools", "metadata"])
 
 const validateSkill = (skill) => {
-  const skillFile = join(projectRoot, ".codex", "skills", skill, "SKILL.md")
+  const skillFile = join(projectRoot, "skills", skill, "SKILL.md")
   const content = readFileSync(skillFile, "utf8")
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
 

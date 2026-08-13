@@ -8,7 +8,7 @@ This work is separate from the Creative Agent CLI, ingestion pipeline, and searc
 
 ## Template model
 
-- The canonical example lives at `templates/inspo-page/` in this repository.
+- The canonical example lives at `templates/inspo-page/` in the plugin root.
 - It is a complete React, TypeScript, Vite, and Tailwind application managed with pnpm.
 - It is a polished, populated example rather than an empty scaffold.
 - To create a board, an agent copies the template directory wholesale and then freely edits the new project.
@@ -136,7 +136,7 @@ The template does not include:
 
 The template is ready when:
 
-1. `templates/inspo-page/` is a self-contained pnpm React/TypeScript/Vite/Tailwind project.
+1. The plugin-root `templates/inspo-page/` is a self-contained pnpm React/TypeScript/Vite/Tailwind project.
 2. It contains 30–40 original synthetic technology-video entries with local thumbnails and avatars.
 3. The white, dense thumbnail wall matches the layout and metadata behavior described above.
 4. Two visually strong videos render as predictable `2 × 2` featured cards on desktop and collapse normally on mobile.

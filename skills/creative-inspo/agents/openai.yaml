@@ -1,0 +1,4 @@
+interface:
+  display_name: "Creative Inspo"
+  short_description: "Research and develop YouTube creative directions"
+  default_prompt: "Use $creative-inspo to develop title and thumbnail directions for my video idea."

@@ -1,9 +1,10 @@
-import { Context, Effect, FileSystem, Layer, Option, Random, Redacted, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Random, Redacted, Schema } from "effect"
 import { AuthenticationError, StorageError } from "../domain/errors.js"
 import { AppPaths, initializeAppPaths } from "./app-paths.js"
 
 const AuthFile = Schema.Struct({
-  openaiApiKey: Schema.String,
+  openaiApiKey: Schema.optionalKey(Schema.String),
+  youtubeApiKey: Schema.optionalKey(Schema.String),
 })
 
 const decodeAuthFile = Schema.decodeUnknownEffect(Schema.fromJsonString(AuthFile))
@@ -12,19 +13,35 @@ export type AuthStatus = {
   readonly authenticated: boolean
 }
 
+export type CredentialStatus = {
+  readonly openai: AuthStatus
+  readonly youtube: AuthStatus
+}
+
 export type AuthStoreShape = {
   readonly login: (
     apiKey: Redacted.Redacted<string>,
   ) => Effect.Effect<AuthStatus, AuthenticationError | StorageError>
-  readonly logout: Effect.Effect<AuthStatus, StorageError>
+  readonly logout: Effect.Effect<AuthStatus, AuthenticationError | StorageError>
   readonly status: Effect.Effect<AuthStatus, AuthenticationError | StorageError>
   /** For trusted service boundaries only. Never print or serialize the returned value. */
   readonly apiKey: Effect.Effect<Redacted.Redacted<string>, AuthenticationError | StorageError>
+  readonly loginYouTube: (
+    apiKey: Redacted.Redacted<string>,
+  ) => Effect.Effect<AuthStatus, AuthenticationError | StorageError>
+  readonly logoutYouTube: Effect.Effect<AuthStatus, AuthenticationError | StorageError>
+  readonly youtubeStatus: Effect.Effect<AuthStatus, AuthenticationError | StorageError>
+  /** For trusted service boundaries only. Never print or serialize the returned value. */
+  readonly youtubeApiKey: Effect.Effect<
+    Redacted.Redacted<string>,
+    AuthenticationError | StorageError
+  >
+  readonly credentialStatus: Effect.Effect<CredentialStatus, AuthenticationError | StorageError>
 }
 
-const invalidCredentials = () =>
+const invalidCredentials = (provider: "OpenAI" | "YouTube") =>
   new AuthenticationError({
-    message: "OpenAI credentials are missing or invalid; run `creative-agent auth login`",
+    message: `${provider} credentials are missing or invalid; run the Creative Agent plugin setup`,
   })
 
 const storageFailure = (operation: string) =>
@@ -43,59 +60,119 @@ const makeAuthStore = Effect.gen(function* () {
       .exists(paths.authFile)
       .pipe(Effect.mapError(() => storageFailure("inspect OpenAI credentials")))
     if (!exists) {
-      return Option.none<Redacted.Redacted<string>>()
+      return {}
     }
 
     const contents = yield* fs
       .readFileString(paths.authFile)
       .pipe(Effect.mapError(() => storageFailure("read OpenAI credentials")))
-    const auth = yield* decodeAuthFile(contents).pipe(Effect.mapError(invalidCredentials))
-    if (auth.openaiApiKey.trim().length === 0) {
-      return yield* invalidCredentials()
+    const auth = yield* decodeAuthFile(contents).pipe(
+      Effect.mapError(() => invalidCredentials("OpenAI")),
+    )
+    if (auth.openaiApiKey !== undefined && auth.openaiApiKey.trim().length === 0) {
+      return yield* invalidCredentials("OpenAI")
+    }
+    if (auth.youtubeApiKey !== undefined && auth.youtubeApiKey.trim().length === 0) {
+      return yield* invalidCredentials("YouTube")
     }
 
-    return Option.some(Redacted.make(auth.openaiApiKey, { label: "OPENAI_API_KEY" }))
+    return auth
   })
 
-  const login = Effect.fn("AuthStore.login")(function* (apiKey: Redacted.Redacted<string>) {
-    const value = Redacted.value(apiKey).trim()
-    if (value.length === 0) {
-      return yield* invalidCredentials()
+  const write = Effect.fn("AuthStore.write")(function* (auth: typeof AuthFile.Type) {
+    if (auth.openaiApiKey === undefined && auth.youtubeApiKey === undefined) {
+      yield* fs
+        .remove(paths.authFile, { force: true })
+        .pipe(Effect.mapError(() => storageFailure("remove credentials")))
+      return
     }
 
     const suffix = Math.abs(yield* Random.nextInt)
     const temporaryFile = `${paths.authFile}.${suffix}.tmp`
-    const contents = `${JSON.stringify({ openaiApiKey: value }, null, 2)}\n`
-    const write = Effect.gen(function* () {
+    const contents = `${JSON.stringify(auth, null, 2)}\n`
+    yield* Effect.gen(function* () {
       yield* fs.writeFileString(temporaryFile, contents, { mode: 0o600 })
       yield* fs.chmod(temporaryFile, 0o600)
       yield* fs.rename(temporaryFile, paths.authFile)
     }).pipe(
       Effect.ensuring(fs.remove(temporaryFile, { force: true }).pipe(Effect.ignore)),
-      Effect.mapError(() => storageFailure("save OpenAI credentials")),
+      Effect.mapError(() => storageFailure("save credentials")),
     )
+  })
 
-    yield* write
+  const login = Effect.fn("AuthStore.login")(function* (apiKey: Redacted.Redacted<string>) {
+    const value = Redacted.value(apiKey).trim()
+    if (value.length === 0) {
+      return yield* invalidCredentials("OpenAI")
+    }
+
+    const current = yield* read()
+    yield* write({ ...current, openaiApiKey: value })
     return { authenticated: true }
   })
 
-  const logout = fs.remove(paths.authFile, { force: true }).pipe(
+  const logout = read().pipe(
+    Effect.flatMap(({ youtubeApiKey }) =>
+      write(youtubeApiKey === undefined ? {} : { youtubeApiKey }),
+    ),
     Effect.as({ authenticated: false }),
-    Effect.mapError(() => storageFailure("remove OpenAI credentials")),
   )
 
-  const status = read().pipe(Effect.map((key) => ({ authenticated: Option.isSome(key) })))
+  const status = read().pipe(
+    Effect.map(({ openaiApiKey }) => ({ authenticated: openaiApiKey !== undefined })),
+  )
 
   const apiKey = read().pipe(
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.fail(invalidCredentials()),
-        onSome: Effect.succeed,
-      }),
+    Effect.flatMap(({ openaiApiKey }) =>
+      openaiApiKey === undefined
+        ? Effect.fail(invalidCredentials("OpenAI"))
+        : Effect.succeed(Redacted.make(openaiApiKey, { label: "OPENAI_API_KEY" })),
     ),
   )
 
-  return AuthStore.of({ login, logout, status, apiKey })
+  const loginYouTube = Effect.fn("AuthStore.loginYouTube")(function* (
+    apiKey: Redacted.Redacted<string>,
+  ) {
+    const value = Redacted.value(apiKey).trim()
+    if (value.length === 0) {
+      return yield* invalidCredentials("YouTube")
+    }
+
+    const current = yield* read()
+    yield* write({ ...current, youtubeApiKey: value })
+    return { authenticated: true }
+  })
+
+  const logoutYouTube = read().pipe(
+    Effect.flatMap(({ openaiApiKey }) => write(openaiApiKey === undefined ? {} : { openaiApiKey })),
+    Effect.as({ authenticated: false }),
+  )
+
+  const youtubeStatus = read().pipe(
+    Effect.map(({ youtubeApiKey }) => ({ authenticated: youtubeApiKey !== undefined })),
+  )
+
+  const youtubeApiKey = read().pipe(
+    Effect.flatMap(({ youtubeApiKey }) =>
+      youtubeApiKey === undefined
+        ? Effect.fail(invalidCredentials("YouTube"))
+        : Effect.succeed(Redacted.make(youtubeApiKey, { label: "YOUTUBE_API_KEY" })),
+    ),
+  )
+
+  const credentialStatus = Effect.all({ openai: status, youtube: youtubeStatus })
+
+  return AuthStore.of({
+    login,
+    logout,
+    status,
+    apiKey,
+    loginYouTube,
+    logoutYouTube,
+    youtubeStatus,
+    youtubeApiKey,
+    credentialStatus,
+  })
 })
 
 export class AuthStore extends Context.Service<AuthStore, AuthStoreShape>()(

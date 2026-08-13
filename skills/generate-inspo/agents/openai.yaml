@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generate Inspo"
+  short_description: "Develop selected title-thumbnail directions"
+  default_prompt: "Use $generate-inspo to develop paired title-and-thumbnail directions from my selected references."

@@ -7,6 +7,7 @@ import {
   OpenAIError,
   StorageError,
   ValidationError,
+  YouTubeError,
 } from "./domain/errors.js"
 
 export const OutputError = Schema.Struct({
@@ -61,6 +62,9 @@ export const toPublicError = (error: unknown): OutputError => {
   }
   if (error instanceof OpenAIError) {
     return { code: "openai_error", message: error.message }
+  }
+  if (error instanceof YouTubeError) {
+    return { code: "youtube_error", message: error.message }
   }
   if (CliError.isCliError(error)) {
     return { code: "cli_error", message: "The command line input is invalid" }

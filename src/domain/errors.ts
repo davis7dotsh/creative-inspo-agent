@@ -33,6 +33,11 @@ export class OpenAIError extends Schema.TaggedErrorClass<OpenAIError>()("OpenAIE
   message: Schema.String,
 }) {}
 
+export class YouTubeError extends Schema.TaggedErrorClass<YouTubeError>()("YouTubeError", {
+  operation: Schema.String,
+  message: Schema.String,
+}) {}
+
 export type AppError =
   | ConfigurationError
   | StorageError
@@ -40,3 +45,4 @@ export type AppError =
   | NotFoundError
   | AuthenticationError
   | OpenAIError
+  | YouTubeError
